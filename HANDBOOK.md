@@ -590,3 +590,9 @@ Hub 및 단독 도구의 작업 대상은 실행 시점의 Hierarchy/Project 선
 FacialCsvToAnimation.cs / FacialCsvToAnimationWindow.cs and FacialFbxToAnimation.cs now live in Editor/Animation. The old Assets/Scripts/Editor copies must be removed when migrating to avoid duplicate classes and menu registrations. Both menus support Unity 2021.3; the CSV main toolbar button is gated to Unity 6.3+. See FacialConversion_README.md for input and output rules.
 
 Editor/Assets/InstantiateSelectedPrefab.cs adds the selected prefab to the active scene with Undo. MainCameraScreenshotCapture reads the final displayed Game View render target. MMRP namespace and MotionBuilder mapping remain shared across projects. Avatar Snapshot updates are excluded.
+
+## Materials & Textures · 스텐실 (0.10.10)
+
+숫자 6 → Materials & Textures에서 사용한다. **머테리얼 및 텍스처 복사**는 복사 직전의 슬롯·서브메시·NiloToon Redrawer 연결, 셰이더와 스텐실·블렌드 설정, 원본/사본 에셋 경로와 GUID를 머티리얼 저장 폴더의 `YAMO_StencilBackup_*.md`에 남긴다. 복사할 때마다 별도 파일을 만든다.
+
+Unity 6 이상에서 씬 아바타 루트를 선택하고 **Deferred 스텐실 호환 적용**을 누른다. 현재 아바타와 URP Deferred 렌더러에서 설정을 읽으며 백업 문서는 필요하지 않다. 공식 NiloToon URP가 설치된 프로젝트에서 사용한다. 보강 구현이 없는 프로젝트에서는 패키지의 YAMO 보강 파일을 `Assets/NiloToonURP/YAMO_Custom`에 설치하고 컴파일 후 적용한다. 원본 복원은 결과 창에서 실행한다.

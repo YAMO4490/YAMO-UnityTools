@@ -36,20 +36,14 @@ namespace YAMO.UnityTools.Editor
             MaterialAndTexture,
             YamoAssetChecker,
             Animation,
-#if UNITY_6000_0_OR_NEWER
-            DeferredCompatibility,
-#endif
         }
 
         private static readonly string[] TabLabels =
         {
             "Avatar Bake & Prefab",
-            "Material & Texture",
+            "Materials & Textures",
             "Asset Checker",
             "Animation",
-#if UNITY_6000_0_OR_NEWER
-            "Deferred 호환",
-#endif
         };
 
         [SerializeField] private Tab _activeTab = Tab.AvatarBakePrefab;
@@ -80,9 +74,6 @@ namespace YAMO.UnityTools.Editor
         private BipedDeconverterWindow            _bipedDeconverterInstance;
         private MaterialAndTextureCollectorWindow _materialTextureInstance;
         private YamoAssetChecker                  _assetCheckerInstance;
-#if UNITY_6000_0_OR_NEWER
-        private DeferredAvatarCompatibilityWindow _deferredInstance;
-#endif
 
         [MenuItem("Tools/YAMO/⚡ Tool Hub")]
         public static void Open()
@@ -126,10 +117,6 @@ namespace YAMO.UnityTools.Editor
                 _materialTextureInstance = ScriptableObject.CreateInstance<MaterialAndTextureCollectorWindow>();
             if (_assetCheckerInstance == null)
                 _assetCheckerInstance = ScriptableObject.CreateInstance<YamoAssetChecker>();
-#if UNITY_6000_0_OR_NEWER
-            if (_deferredInstance == null)
-                _deferredInstance = ScriptableObject.CreateInstance<DeferredAvatarCompatibilityWindow>();
-#endif
         }
 
         private void OnDisable()
@@ -140,14 +127,12 @@ namespace YAMO.UnityTools.Editor
             if (_bipedDeconverterInstance != null) DestroyImmediate(_bipedDeconverterInstance);
             if (_materialTextureInstance != null)  DestroyImmediate(_materialTextureInstance);
             if (_assetCheckerInstance != null)     DestroyImmediate(_assetCheckerInstance);
-#if UNITY_6000_0_OR_NEWER
-            if (_deferredInstance != null) DestroyImmediate(_deferredInstance);
-#endif
         }
 
         private void OnGUI()
         {
             // 상단 탭 바
+            if ((int)_activeTab >= TabLabels.Length) _activeTab = Tab.MaterialAndTexture;
             int newIndex = GUILayout.Toolbar((int)_activeTab, TabLabels, GUILayout.Height(28));
             if (newIndex != (int)_activeTab)
             {
@@ -172,11 +157,6 @@ namespace YAMO.UnityTools.Editor
                 case Tab.Animation:
                     DrawAnimationTab();
                     break;
-#if UNITY_6000_0_OR_NEWER
-                case Tab.DeferredCompatibility:
-                    if (_deferredInstance != null) _deferredInstance.DrawGUI();
-                    break;
-#endif
             }
         }
 

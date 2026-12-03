@@ -156,6 +156,12 @@ public class MaterialAndTextureCollectorWindow : EditorWindow
 
         scroll = EditorGUILayout.BeginScrollView(scroll);
 
+#if UNITY_6000_0_OR_NEWER
+        var sceneAvatar = Selection.activeGameObject;
+        using (new EditorGUI.DisabledScope(!sceneAvatar || !sceneAvatar.scene.IsValid() || EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling))
+            if (GUILayout.Button("선택한 아바타 · Deferred 스텐실 호환 적용"))
+                DeferredAvatarCompatibilityWindow.ApplySelected(sceneAvatar);
+#endif
         // ▼▼▼ 섹션 1: 머테리얼 / 텍스처 관리 ▼▼▼
         sec1Foldout = DrawFoldoutSectionHeader(sec1Foldout, "📦  머테리얼 / 텍스처 관리");
         if (sec1Foldout)
@@ -818,6 +824,8 @@ public class MaterialAndTextureCollectorWindow : EditorWindow
 
         Renderer[] renderers = targetPrefab.GetComponentsInChildren<Renderer>(true);
 
+        var stencilBackup = new StencilBackupReport(targetPrefab, renderers);
+
         foreach (var renderer in renderers)
         {
             Material[] newMats = new Material[renderer.sharedMaterials.Length];
@@ -845,6 +853,7 @@ public class MaterialAndTextureCollectorWindow : EditorWindow
             renderer.sharedMaterials = newMats;
         }
 
+        stencilBackup.Write(materialOutputPath, materialCopies);
         WriteMaxMainTextureMap();
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
