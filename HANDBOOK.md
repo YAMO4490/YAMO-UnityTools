@@ -290,11 +290,17 @@ Packages/com.yamo.unitytools/
 - Asset Checker와 Avatar Bake가 공유하는 읽기 전용 FBX 머티리얼 슬롯 사전 검사.
 - 사용: Asset Checker → 검사도구 → 5. FBX Material Slot Check → Target Root 지정 → Scan Material Slots.
 - 비활성 자식을 포함한 MeshRenderer/SkinnedMeshRenderer를 검사하고 경로, Renderer/메시 참조, Materials/SubMeshes 수, 원인, 해결 방법을 표시한다.
-- 슬롯 수 불일치는 베이크 차단 오류. 메시 누락, 빈 서브메시, 비어 있는 재질 슬롯, 같은 재질 반복 사용은 경고.
-- 예: 서브메시 1개에 재질 2개를 연결하면 FBX 왕복 후 슬롯이 1개로 줄어 원본 슬롯 매핑에 실패할 수 있다.
-- 추가 재질이 불필요하면 초과 슬롯을 제거한다. 겹쳐 그리기가 필요하면 메시 사본에 마지막 서브메시의 면을 추가 서브메시로 복제해 재질을 배정하거나 고유 이름의 별도 Renderer로 분리한다. 본/블렌드셰이프와 외관을 비교해야 하며 자동 삭제는 하지 않는다.
+- Materials 수가 SubMeshes 수보다 부족할 때 베이크 차단 오류로 처리한다. 초과 슬롯은 마지막 서브메시에 대한 추가 드로이므로 정상 통과시킨다.
+- 메시 누락, 빈 서브메시, 기본 슬롯의 비어 있는 재질/같은 재질 반복 사용은 경고한다. 추가 슬롯의 중복/null은 기본 슬롯 경고 대상으로 삼지 않는다.
+- 예: 서브메시 1개에 재질 2개를 연결한 앞머리는 정상이다. Avatar Bake가 FBX에는 기본 1개만 내보내고 최종 프리팹에서 원본 2개를 복원한다. 이 처리를 위해 원본 면을 복제하거나 슬롯을 삭제할 필요가 없다.
 - 수정 후 다시 Scan한다. 실제 FBX 내보내기/재임포트 검사가 아니므로 모든 임포터별 슬롯 변화를 보장하지 않는다.
 - API: `FbxMaterialSlotChecker.Scan(root)` → `Report.RendererCount / Issues / HasErrors`.
+
+#### `Bones/AvatarBakeMaterialSlots.cs`
+- `GetBaseMaterials`는 기본 슬롯만 복사하여 FBX 베이크에 전달하고 원본 배열을 변경하지 않는다.
+- `RestoreOverlays`는 snapshot과 transform map으로 최종 렌더러를 찾아 원본 전체 배열을 순서/중복/null까지 복원한다. 기본 서브메시 구조가 달라졌으면 임의로 추측하지 않고 중단한다.
+- 저장되지 않은 추가 Material은 프리팹의 영구 참조로 보존할 수 없으므로 출력 전에 거부한다.
+- 머티리얼의 Queue/Stencil/Blend/Alpha/텍스처 설정은 수정하지 않는다.
 
 #### `Bones/YamoAssetCheckerCore.cs`
 - 위 5 섹션이 호출하는 정적 헬퍼 모음 (UI 무관 순수 로직).
@@ -320,6 +326,16 @@ API:
 - 추가 편의 기능: Analyze (이름 매칭률·중복·컴포넌트 수 집계), Auto Create MagicaCloth PreBuild Data, Collider Cleanup (선택 객체 하위 콜라이더 일괄 삭제, 본 보호), BlendShape 리셋 등.
 
 ### 5-7. Editor / Biped — Avatar Bake & Prefab Pipeline (게이트: MagicaCloth + VRM)
+
+#### Warudo 출력과 메인 Deferred+ 적용의 책임 경계 (2026-11-23)
+
+- **Warudo / Avatar Bake**: 베이크·정규화에 필요한 변환을 수행하면서 원본의 렌더링 구조를 최종 프리팹에 보존한다. 기본/추가 머티리얼 슬롯과 순서, 원본 Material/Texture 참조, Stencil/Alpha/Blend 및 상대 Queue, 지원하는 Nilo 컨트롤러 설정과 내부 참조가 보존 대상이다.
+- **메인 프로젝트**: 받은 원본 데이터를 기준으로 Deferred+에 맞게 해석·보강한다. Queue 이동, Stencil ID 조정, 앞머리 깊이 및 캐릭터 마스크 보강은 메인의 `Assets/NiloToonURP/YAMO_Custom/`에서 처리한다. Warudo Bake에 메인 전용 보강 컴포넌트나 Renderer Feature 의존성을 넣지 않는다.
+- **전달 단위**: 최종 프리팹과 참조 에셋이다. FBX만 전달하면 Renderer의 추가 슬롯을 표현할 수 없다. 메인의 보강 결과를 원본 출력 머티리얼에 역으로 덮어쓰지 않는다.
+- **검증 분리**: Warudo에서는 원본 구조 및 Forward 결과 보존을 검사한다. 메인에서는 같은 입력을 보강한 Deferred+ 결과를 따로 검사한다. 한쪽의 통과로 다른 쪽의 렌더링 검증을 대신하지 않는다.
+- **현재 범위**: 솜주먹의 추가 슬롯 방식은 Full Pipeline/프리팹 재불러오기/시각 비교로 확인했다. 메인 신규 프리팹에 대한 보강 자동 설정은 별도 구현 대상이며, 이 출력 보존 패치가 자동으로 제공하지 않는다. 임의의 모든 원본 컴포넌트 구조를 보존한다고 확장 해석하지 않는다.
+
+
 
 #### `Biped/YamoToolHub.cs` — `Tools/YAMO/⚡ Tool Hub`
 **마스터 윈도우 — 4개 탭**:
@@ -353,13 +369,13 @@ UI 구성:
 정적 오케스트레이터. 시퀀스:
 
 ```
-1) Pre-flight: 중복 이름 검사
+1) Pre-flight: 중복 이름 + 기본 머티리얼 슬롯 부족 + 추가 Material의 영구 에셋 여부 검사
 2) Snapshot — opt.Source 를 Object.Instantiate → "{name}__OriginalState" (씬 보존, source-of-truth)
    prefab instance 면 UnpackPrefabInstance 처리
 3) Activate-All on live source — 비활성 자식 누락 방지
 4) Zero BlendShape weights — BoneNormalizer.BakeMesh 가 현재 포즈를 rest 로 굽는 버그 회피
 5) (옵션) T-Pose enforce
-6) Bake — YamoBoneNormalizer.Execute (NormalizeOptions: 회전 보존 정책)
+6) Bake — YamoBoneNormalizer.Execute (NormalizeOptions: 회전 보존 정책), 기본 머티리얼 슬롯만 FBX용으로 사용
 7) Export FBX — ModelExporter.ExportObject (UseMayaCompatibleNames=false 점 보존, Format=Binary)
 7.5) Auto/Humanoid + Bip001 본이 있으면 동일 베이크 결과에서 본만 추출한 _Avatar.fbx 생성
 8) (옵션) Restore source — snapshot 기준 lockstep 으로 active state + BlendShape weight 되돌림
@@ -372,6 +388,7 @@ UI 구성:
     - BlendShape weights  ← MigrateBlendShapes
     - Physics  ← MigrateColliders + MigrateMagicaCloth + MigrateVRMSpringBone
     - Constraints  ← MigrateConstraints
+    - 추가 머티리얼 슬롯 ← snapshot 원본 배열을 최종 Renderer에 복원
     - NiloToonPerCharacterRenderController (원본에 있을 때만) ← 설정·활성화 상태·내부 참조 복사
 13) (옵션) updateWhenOffscreen = true 일괄 적용
 14) PrefabUtility.SaveAsPrefabAsset (덮어쓰기)
@@ -580,6 +597,7 @@ namespace YAMO.UnityTools.Editor
 4. Play Mode를 종료하고 Project 창에서 프리팹을 씬으로 드래그한다. Transform과 Skinned Mesh Renderer의 BlendShapes를 직접 조정할 수 있다.
 
 씬에 있던 프리팹은 플레이 진입 전에 원본 경로를 기록해 Variant로 저장한다. 런타임에 생성되어 Unity가 원본 연결을 제공하지 않는 오브젝트는 일반 프리팹으로 저장된다. 사본은 Animator, Animation, Timeline, 제약, MonoBehaviour와 Cloth의 구동을 끄고 Rigidbody를 Kinematic으로 바꾼 상태로 저장한다. 아바타 내부와 프로젝트 에셋 참조를 보존하며, 씬 밖으로 함께 가져갈 수 없는 참조는 비우고 건수를 표시한다. 본과 표정 가중치를 저장하는 기능으로, GPU 변형이나 Cloth의 정점별 시뮬레이션 결과는 베이크하지 않는다.
+
 
 ## 0.10.4: 현재 선택 대상
 

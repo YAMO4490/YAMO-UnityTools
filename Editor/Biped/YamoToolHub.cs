@@ -131,6 +131,13 @@ namespace YAMO.UnityTools.Editor
 
         private void OnGUI()
         {
+            using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+            {
+                GUILayout.Label("YAMO Unity Tools", EditorStyles.miniLabel);
+                GUILayout.FlexibleSpace();
+                if (GUILayout.Button("버전 확인 / 업데이트", EditorStyles.toolbarButton))
+                    YamoPackageUpdater.Open();
+            }
             // 상단 탭 바
             if ((int)_activeTab >= TabLabels.Length) _activeTab = Tab.MaterialAndTexture;
             int newIndex = GUILayout.Toolbar((int)_activeTab, TabLabels, GUILayout.Height(28));

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -168,10 +168,12 @@ namespace YAMO.UnityTools.Editor
                     throw new InvalidOperationException("원본 렌더러를 특정할 수 없어 머티리얼을 매핑하지 못했습니다: " + renderer.name);
                 var originalMaterials = matches[0].sharedMaterials;
                 var importedMaterials = renderer.sharedMaterials;
-                if (originalMaterials.Length != importedMaterials.Length)
+                int expectedSlots = FbxMaterialSlotChecker.GetMesh(matches[0])?.subMeshCount ?? 0;
+                int importedSubMeshes = FbxMaterialSlotChecker.GetMesh(renderer)?.subMeshCount ?? 0;
+                if (originalMaterials.Length < expectedSlots || importedMaterials.Length != expectedSlots || importedSubMeshes != expectedSlots)
                     throw new InvalidOperationException(
-                        $"FBX/원본 머티리얼 슬롯 수가 다릅니다: {renderer.name} " +
-                        $"(원본 Materials={originalMaterials.Length}, 원본 SubMeshes={FbxMaterialSlotChecker.GetMesh(matches[0])?.subMeshCount}, FBX Materials={importedMaterials.Length}). " +
+                        $"FBX/원본 기본 머티리얼 슬롯 수가 다릅니다: {renderer.name} " +
+                        $"(원본 Materials={originalMaterials.Length}, 원본 SubMeshes={expectedSlots}, FBX Materials={importedMaterials.Length}, FBX SubMeshes={importedSubMeshes}). " +
                         "Asset Checker > 검사도구 > FBX Material Slot Check에서 원인과 해결 방법을 확인하세요.");
                 for (int i = 0; i < importedMaterials.Length; i++)
                 {

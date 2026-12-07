@@ -1,4 +1,4 @@
-// YamoAssetChecker — 아바타/씬 자산을 점검·정리하는 통합 EditorWindow.
+﻿// YamoAssetChecker — 아바타/씬 자산을 점검·정리하는 통합 EditorWindow.
 //
 // 하위 탭: 네이밍 도구 (1–2) / 검사도구 (1–5) / 부가 도구 (1–5).
 // 각 탭에서 번호를 1부터 시작하며, 각 섹션의 폴드아웃을 유지한다.
@@ -1084,7 +1084,7 @@ namespace YAMO.UnityTools.Editor
 
             EditorGUILayout.HelpBox(
                 "베이크할 아바타 루트의 Materials / SubMeshes 대응을 검사합니다 (비활성 자식 포함).\n" +
-                "슬롯 수 불일치, 빈 서브메시, 누락/반복 재질을 검사합니다. 반복 재질은 자동 해결로 사본을 배정할 수 있습니다.",
+                "기본 슬롯 부족, 빈 서브메시, 기본 슬롯의 누락/반복 재질을 검사합니다. 반복 재질은 자동 해결로 사본을 배정할 수 있습니다. 초과 슬롯은 겹쳐 그리기용으로 허용하며 Avatar Bake가 프리팹에서 복원합니다.",
                 MessageType.None);
             EditorGUI.BeginChangeCheck();
             _fbxMaterialRoot = (GameObject)YamoSelectionTargetGUI.Draw(

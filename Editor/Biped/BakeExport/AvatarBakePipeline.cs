@@ -164,6 +164,8 @@ namespace YAMO.UnityTools.Editor
                 return false;
             }
 
+            if (!AvatarBakeMaterialSlots.ValidateOverlayAssets(opt.Source, log.Error)) return false;
+
             GameObject snapshot = null;
             GameObject normalized = null;
             GameObject targetInstance = null;
@@ -354,6 +356,10 @@ namespace YAMO.UnityTools.Editor
                 {
                     AvatarMigrationCore.MigrateConstraints(snapshot.transform, boneMap, log);
                 }
+
+                // FBX carries only real submeshes. Restore extra last-submesh draw slots
+                // before NiloToon gathers target materials and before saving the prefab.
+                AvatarBakeMaterialSlots.RestoreOverlays(snapshot, boneMap, log.Info);
 
                 // 원본에 있는 NiloToon 컨트롤러만 설정/내부 참조와 함께 복사한다.
                 AvatarBakeComponentMigration.MigrateNiloControllers(snapshot, boneMap, log);

@@ -157,6 +157,15 @@ namespace YAMO.UnityTools.Editor
             }
             armatureRoot = workingCopy;
 
+            // 부모의 비활성 상태도 포함해 기록한다. 본을 Biped 계층으로 옮기면
+            // 기존 비활성 부모에서 분리되어 activeInHierarchy가 true로 바뀔 수 있다.
+            var inactiveObjects = new List<GameObject>();
+            foreach (var t in armatureRoot.GetComponentsInChildren<Transform>(true))
+            {
+                if (!t.gameObject.activeInHierarchy)
+                    inactiveObjects.Add(t.gameObject);
+            }
+
             // Humanoid Animator는 Edit Mode에서도 본 계층 변경 시 Avatar T-pose를 재평가하여
             // ReparentPreservingWorld가 설정한 world position을 덮어씀 (VRM 모델 등 다중 Animator 포함).
             // 리패런팅 전에 계층 전체의 Animator를 제거해야 위치가 보존됨.
@@ -235,6 +244,15 @@ namespace YAMO.UnityTools.Editor
                 && originalArmatureContainer.childCount == 0)
             {
                 Undo.DestroyObjectImmediate(originalArmatureContainer.gameObject);
+            }
+
+            // 실제로 활성화된 오브젝트만 끈다. 비활성 부모 아래에 그대로 남은
+            // 자식은 기존 activeSelf를 유지하며, Undo 시 체크 상태도 복원한다.
+            foreach (var go in inactiveObjects)
+            {
+                if (go == null || !go.activeInHierarchy) continue;
+                Undo.RecordObject(go, "Preserve Inactive State after Biped Conversion");
+                go.SetActive(false);
             }
 
             return armatureRoot;

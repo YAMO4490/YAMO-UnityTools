@@ -1,4 +1,4 @@
-using System.Linq;
+﻿using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -50,19 +50,13 @@ namespace YAMO.UnityTools.Editor.Tests
         }
 
         [Test]
-        public void HairFrontExtraLayerIsFoundOnInactiveChildAndOffersBothSolutions()
+        public void HairFrontExtraLayerPassesOnInactiveChildWithoutChangingSource()
         {
             renderer.sharedMaterials = new[] { first, second };
             renderer.gameObject.SetActive(false);
             var report = FbxMaterialSlotChecker.Scan(root);
-            var issue = report.Issues.Single();
-            Assert.That(report.HasErrors, Is.True);
-            Assert.That(issue.Kind, Is.EqualTo(FbxMaterialSlotChecker.IssueKind.SlotCountMismatch));
-            Assert.That(issue.Path, Is.EqualTo("Avatar/HairFront"));
-            Assert.That(issue.Renderer, Is.SameAs(renderer));
-            Assert.That(issue.MaterialCount, Is.EqualTo(2));
-            Assert.That(issue.SubMeshCount, Is.EqualTo(1));
-            Assert.That(issue.Solution, Does.Contain("초과 슬롯을 제거").And.Contain("추가 서브메시로 복제"));
+            Assert.That(report.HasErrors, Is.False);
+            Assert.That(report.Issues, Is.Empty);
             Assert.That(renderer.gameObject.activeSelf, Is.False);
             Assert.That(renderer.sharedMaterials, Is.EqualTo(new[] { first, second }));
             Assert.That(mesh.subMeshCount, Is.EqualTo(1));
@@ -80,17 +74,13 @@ namespace YAMO.UnityTools.Editor.Tests
         }
 
         [Test]
-        public void StaticMeshRendererIsAlsoChecked()
+        public void StaticMeshRendererExtraLayersPass()
         {
             Object.DestroyImmediate(renderer);
-            var filter = root.AddComponent<MeshFilter>();
-            filter.sharedMesh = mesh;
+            root.AddComponent<MeshFilter>().sharedMesh = mesh;
             var staticRenderer = root.AddComponent<MeshRenderer>();
             staticRenderer.sharedMaterials = new[] { first, second };
-            var report = FbxMaterialSlotChecker.Scan(root);
-            Assert.That(report.HasErrors, Is.True);
-            Assert.That(report.Issues.Single().Renderer, Is.SameAs(staticRenderer));
-            Assert.That(report.Issues.Single().Path, Is.EqualTo("Avatar"));
+            Assert.That(FbxMaterialSlotChecker.Scan(root).Issues, Is.Empty);
         }
 
         [Test]

@@ -51,18 +51,13 @@ namespace YAMO.UnityTools.Editor
                 }
 
                 int subMeshes = mesh.subMeshCount;
-                if (materials.Length != subMeshes)
+                // Extra slots intentionally redraw the last submesh (e.g. stencil hair).
+                // Only missing base slots break the mesh/FBX contract.
+                if (materials.Length < subMeshes)
                 {
-                    bool excess = materials.Length > subMeshes;
                     Add(report, root, renderer, mesh, materials.Length, IssueKind.SlotCountMismatch, true,
-                        excess
-                            ? "머티리얼 슬롯이 서브메시보다 많습니다. 추가 슬롯의 겹쳐 그리기는 FBX 왕복 시 보존되지 않아 슬롯 매핑이 실패할 수 있습니다."
-                            : "서브메시 수보다 머티리얼 슬롯이 적어 FBX의 슬롯 순서/개수를 원본과 일대일 대응할 수 없습니다.",
-                        excess
-                            ? "추가 재질이 불필요하면 Renderer > Materials의 초과 슬롯을 제거해 개수를 맞추세요. " +
-                              "헤어/윤곽선 등의 겹쳐 그리기가 필요하면 마지막 서브메시 면을 메시 사본의 추가 서브메시로 복제하여 재질을 배정하거나, " +
-                              "고유 이름의 별도 Renderer/메시로 분리하세요. 본/블렌드셰이프를 보존하고 외관을 비교한 뒤 다시 검사하세요. 슬롯을 무조건 삭제하면 외관이 바뀔 수 있습니다."
-                            : "각 서브메시에 대응하는 Materials 슬롯과 재질을 배정하세요. 불필요한 서브메시는 메시 편집기에서 정리한 뒤 재임포트하세요.");
+                        "서브메시 수보다 머티리얼 슬롯이 적어 FBX의 기본 슬롯을 원본과 대응할 수 없습니다.",
+                        "각 서브메시에 대응하는 Materials 슬롯과 재질을 배정하세요. 불필요한 서브메시는 메시 편집기에서 정리한 뒤 재임포트하세요.");
                 }
 
                 for (int i = 0; i < subMeshes; i++)
@@ -75,7 +70,7 @@ namespace YAMO.UnityTools.Editor
                 }
 
                 var firstSlots = new Dictionary<Material, int>();
-                for (int i = 0; i < materials.Length; i++)
+                for (int i = 0; i < Mathf.Min(materials.Length, subMeshes); i++)
                 {
                     var material = materials[i];
                     if (material == null)

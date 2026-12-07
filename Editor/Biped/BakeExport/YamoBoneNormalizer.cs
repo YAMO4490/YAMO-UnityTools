@@ -1,4 +1,4 @@
-// 이 파일은 UniGLTF 의 BoneNormalizer.cs 를 fork 한 버전입니다.
+﻿// 이 파일은 UniGLTF 의 BoneNormalizer.cs 를 fork 한 버전입니다.
 //   원본: Assets/External/UniGLTF/Runtime/MeshUtility/BoneNormalizer.cs
 //
 // 차이점:
@@ -381,7 +381,7 @@ namespace YAMO.UnityTools.Editor
             if (report.Count > 0) Debug.LogFormat("{0}", report.ToString());
 
             var dstRenderer = dst.gameObject.AddComponent<SkinnedMeshRenderer>();
-            dstRenderer.sharedMaterials = srcRenderer.sharedMaterials;
+            dstRenderer.sharedMaterials = AvatarBakeMaterialSlots.GetBaseMaterials(srcRenderer);
             if (srcRenderer.rootBone != null) dstRenderer.rootBone = boneMap[srcRenderer.rootBone];
             dstRenderer.bones = dstBones;
             dstRenderer.sharedMesh = mesh;
@@ -429,7 +429,7 @@ namespace YAMO.UnityTools.Editor
             dstFilter.sharedMesh = dstMesh;
 
             var dstRenderer = dst.gameObject.AddComponent<MeshRenderer>();
-            dstRenderer.sharedMaterials = srcRenderer.sharedMaterials;
+            dstRenderer.sharedMaterials = AvatarBakeMaterialSlots.GetBaseMaterials(srcRenderer);
         }
     }
 }
