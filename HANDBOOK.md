@@ -9,11 +9,19 @@
 | 항목 | 내용 |
 |---|---|
 | 이름 | `com.yamo.unitytools` |
-| 버전 | 0.10.3 (텍스처 검색 폴더 드래그 입력) |
+| 버전 | 0.10.11 (Constraint 검출 도구) |
 | 대상 | Unity 2021.3 이상. Runtime 부분은 빌드에 포함, Editor 부분은 에디터 전용 |
 | 어셈블리 | 4개 — Runtime / Editor (코어) / Physics.Editor / Biped.Editor |
 | 메뉴 루트 | `Tools/YAMO/...` |
 | 단축키 | `6` 단독 (커스터마이즈 가능, Edit ▸ Shortcuts) — Master Hub 토글 |
+
+### 0.10.11: Constraint Detector
+
+Hub → Asset Checker → 검사도구 → **6. Constraint Detector**에서 루트를 지정하고 **Scan Constraints**를 누른다. 자동 실행·이식·활성화·오프셋 변경은 하지 않는다. 결과에서 오브젝트를 선택해도 지정한 루트와 결과는 유지된다. 변경 사항은 재검사해야 반영된다.
+
+`Editor/Bones/ConstraintDetector.cs`는 비활성 자식을 포함하여 Unity `IConstraint`(Parent / Position / Rotation / Scale / Aim / LookAt)를 조회한다. 컴포넌트 Enabled, 오브젝트 활성 상태, Constraint Active, Locked, Weight, 소스별 참조·Weight를 표시하고 누락/루트 외부 소스를 알린다. Parent Constraint의 위치·회전 오프셋도 조회한다. 0 오프셋은 유효할 수 있으므로 오류로 단정하지 않는다.
+
+VRChat SDK가 설치돼 있으면 `VRC.SDK3.Dynamics.Constraint` 네임스페이스의 Constraint도 하드 참조 없이 검출한다. VRC는 종류와 위치만 표시하며 소스·오프셋 상세는 Inspector에서 확인한다. Missing Script는 종류를 판별할 수 없다. `Tests/Editor/ConstraintDetectorTests.cs`는 Unity 6종, 비활성/Disabled, 누락·외부 소스, 오프셋 및 조회 전후 설정 불변성을 검증한다.
 
 ## 2. 폴더/파일 구조
 

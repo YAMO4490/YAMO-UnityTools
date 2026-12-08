@@ -1,6 +1,6 @@
 ﻿// YamoAssetChecker — 아바타/씬 자산을 점검·정리하는 통합 EditorWindow.
 //
-// 하위 탭: 네이밍 도구 (1–2) / 검사도구 (1–5) / 부가 도구 (1–5).
+// 하위 탭: 네이밍 도구 (1–2) / 검사도구 (1–6) / 부가 도구 (1–5).
 // 각 탭에서 번호를 1부터 시작하며, 각 섹션의 폴드아웃을 유지한다.
 //   네이밍 도구 1) Object Name Tools        — 일괄 이름 변경, 자식 정렬, 휴머노이드 스케일 점검
 //   네이밍 도구 2) Duplicate Names          — 중복 이름 검출 + 자동 리네임
@@ -120,6 +120,11 @@ namespace YAMO.UnityTools.Editor
         private GameObject _fbxMaterialRoot;
         private FbxMaterialSlotChecker.Report _fbxMaterialReport;
 
+        private bool _foldConstraints = true;
+        [SerializeField] private GameObject _constraintRoot;
+        private ConstraintDetector.Report _constraintReport;
+        private Vector2 _constraintScroll;
+
         [MenuItem("Tools/YAMO/Bones/YAMO Asset Checker")]
         public static void ShowWindow()
         {
@@ -194,6 +199,7 @@ namespace YAMO.UnityTools.Editor
                     DrawInactiveObjectsSection();      // 3
                     DrawBonelessSmrSection();           // 4
                     DrawFbxMaterialSlotsSection();      // 5
+                    DrawConstraintsSection();           // 6
                     break;
                 case ToolCategory.Additional:
                     DrawUnusedBonesSection();          // 1
@@ -1075,6 +1081,74 @@ namespace YAMO.UnityTools.Editor
         // ============================================================
         // 검사도구 5: FBX Material Slot Check
         // ============================================================
+        private void DrawConstraintsSection()
+        {
+            DrawSeparator();
+            _foldConstraints = EditorGUILayout.Foldout(_foldConstraints,
+                "6. Constraint Detector", true, EditorStyles.foldoutHeader);
+            if (!_foldConstraints) return;
+            EditorGUILayout.HelpBox(
+                "선택한 루트 아래의 Constraint를 버튼으로 검출합니다 (비활성 자식 포함).\n" +
+                "조회 전용이며 이식·활성화·오프셋 변경은 하지 않습니다. Unity 6종과 설치된 VRC Constraint를 검출합니다.", MessageType.None);
+            EditorGUI.BeginChangeCheck();
+            _constraintRoot = (GameObject)EditorGUILayout.ObjectField("Target Root", _constraintRoot, typeof(GameObject), true);
+            if (EditorGUI.EndChangeCheck()) _constraintReport = null;
+            using (new EditorGUI.DisabledScope(Selection.activeGameObject == null))
+                if (GUILayout.Button("현재 선택을 대상으로 지정"))
+                {
+                    _constraintRoot = Selection.activeGameObject;
+                    _constraintReport = null;
+                }
+            using (new EditorGUI.DisabledScope(_constraintRoot == null))
+                if (GUILayout.Button("Scan Constraints"))
+                    _constraintReport = ConstraintDetector.Scan(_constraintRoot);
+            if (_constraintReport == null) return;
+            EditorGUILayout.LabelField($"검사 오브젝트 {_constraintReport.ObjectCount}개 / Constraint {_constraintReport.Entries.Count}개");
+            EditorGUILayout.HelpBox("마지막 Scan 시점의 결과입니다. 변경 후 다시 검사하세요. 결과에서 오브젝트를 선택해도 검사 대상은 유지됩니다.", MessageType.Info);
+            if (_constraintReport.Entries.Count == 0)
+                EditorGUILayout.HelpBox("검출된 Constraint가 없습니다. Missing Script는 이 검사에서 종류를 판별할 수 없습니다.", MessageType.Info);
+            _constraintScroll = EditorGUILayout.BeginScrollView(_constraintScroll, GUILayout.MaxHeight(420));
+            foreach (var entry in _constraintReport.Entries)
+            {
+                EditorGUILayout.BeginVertical(EditorStyles.helpBox);
+                EditorGUILayout.LabelField(entry.TypeName + " — " + entry.Path, EditorStyles.wordWrappedLabel);
+                EditorGUILayout.BeginHorizontal();
+                using (new EditorGUI.DisabledScope(true))
+                    EditorGUILayout.ObjectField(entry.Component, typeof(Component), true);
+                using (new EditorGUI.DisabledScope(entry.Component == null))
+                    if (GUILayout.Button("선택", GUILayout.Width(44)))
+                    {
+                        Selection.activeGameObject = entry.Component.gameObject;
+                        EditorGUIUtility.PingObject(entry.Component);
+                    }
+                EditorGUILayout.EndHorizontal();
+                EditorGUILayout.LabelField($"컴포넌트 Enabled: {entry.Enabled} / 오브젝트 Active: {entry.ActiveInHierarchy}", EditorStyles.wordWrappedLabel);
+                if (!entry.IsUnityConstraint)
+                {
+                    EditorGUILayout.LabelField("VRC Constraint: 소스·오프셋 상세는 Inspector에서 확인하세요.", EditorStyles.wordWrappedLabel);
+                    EditorGUILayout.EndVertical();
+                    continue;
+                }
+                EditorGUILayout.LabelField($"Constraint Active: {entry.ConstraintActive} / Locked: {entry.Locked} / Weight: {entry.Weight:G4}", EditorStyles.wordWrappedLabel);
+                if (entry.Sources.Count == 0)
+                    EditorGUILayout.HelpBox("소스가 없습니다.", MessageType.Warning);
+                for (int i = 0; i < entry.Sources.Count; i++)
+                {
+                    var source = entry.Sources[i];
+                    using (new EditorGUI.DisabledScope(true))
+                        EditorGUILayout.ObjectField($"Source [{i}] · Weight {source.Weight:G4}", source.Transform, typeof(Transform), true);
+                    if (source.Transform == null)
+                        EditorGUILayout.HelpBox($"Source [{i}]: 참조 누락", MessageType.Warning);
+                    else if (source.OutsideRoot)
+                        EditorGUILayout.HelpBox($"Source [{i}]: 검사 루트 외부 참조", MessageType.Warning);
+                    if (source.HasOffsets)
+                        EditorGUILayout.LabelField($"위치 Offset {source.TranslationOffset.ToString("F4")} / 회전 Offset {source.RotationOffset.ToString("F3")}", EditorStyles.wordWrappedLabel);
+                }
+                EditorGUILayout.EndVertical();
+            }
+            EditorGUILayout.EndScrollView();
+        }
+
         private void DrawFbxMaterialSlotsSection()
         {
             DrawSeparator();
