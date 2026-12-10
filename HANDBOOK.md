@@ -9,11 +9,17 @@
 | 항목 | 내용 |
 |---|---|
 | 이름 | `com.yamo.unitytools` |
-| 버전 | 0.10.11 (Constraint 검출 도구) |
+| 버전 | 0.10.12 (추출 아바타 블렌드셰이프 명세) |
 | 대상 | Unity 2021.3 이상. Runtime 부분은 빌드에 포함, Editor 부분은 에디터 전용 |
 | 어셈블리 | 4개 — Runtime / Editor (코어) / Physics.Editor / Biped.Editor |
 | 메뉴 루트 | `Tools/YAMO/...` |
 | 단축키 | `6` 단독 (커스터마이즈 가능, Edit ▸ Shortcuts) — Master Hub 토글 |
+
+### 0.10.12: 블렌드셰이프 인계 명세
+
+아바타 추출 시 `YAMO_HiddenObjects.md`에 원본 스냅샷의 모든 블렌드셰이프 값을 기록한다. 비활성 메시와 0 값을 포함하며 베이크 중 초기화나 BlendShape 이식 옵션의 영향을 받지 않는다. 사람이 읽는 표와 `blendshape-weights-v1` TSV 코드블록을 함께 생성한다. TSV 열은 URI 이스케이프된 오브젝트명, 루트 기준 경로, 블렌드셰이프명, InvariantCulture 실수 값이다.
+
+3ds Max의 최신 Apply Hidden Objects 스크립트는 숨김과 Morpher 값 적용을 함께 수행한다. 이름으로 채널을 매칭하고 누락·중복은 로그에 기록한다. 블렌드셰이프 구간이 없는 이전 문서는 숨김 처리만 지원한다. Max 스크립트는 Unity 패키지와 별도로 설치되므로 함께 갱신해야 한다. 기존 명세는 다시 추출해야 값이 추가된다.
 
 ### 0.10.11: Constraint Detector
 

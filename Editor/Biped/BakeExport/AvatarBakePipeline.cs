@@ -390,7 +390,7 @@ namespace YAMO.UnityTools.Editor
                 // 비활성인지 3ds Max 쪽에서 알 방법이 없다. 텍스처 매핑 TSV와 같은 역할의
                 // 인계 문서를 프리팹 옆에 남긴다.
                 EditorUtility.DisplayProgressBar(PB_TITLE, "Writing hidden-object doc...", 0.98f);
-                WriteHiddenObjectsDoc(targetInstance, opt, log);
+                WriteHiddenObjectsDoc(targetInstance, opt, log, snapshot);
 
                 if (opt.VerboseDiagnostics)
                 {
@@ -675,7 +675,7 @@ namespace YAMO.UnityTools.Editor
             public bool IsMesh;
         }
 
-        private static void WriteHiddenObjectsDoc(GameObject root, AvatarBakeOptions opt, IMigrationLog log)
+        private static void WriteHiddenObjectsDoc(GameObject root, AvatarBakeOptions opt, IMigrationLog log, GameObject originalState = null)
         {
             try
             {
@@ -776,6 +776,40 @@ namespace YAMO.UnityTools.Editor
                 sb.AppendLine();
                 sb.AppendLine("```hide-meshes");
                 foreach (var e in meshEntries) sb.AppendLine(e.Name);
+                sb.AppendLine("```");
+
+                sb.AppendLine();
+                sb.AppendLine("## 블렌드셰이프 값");
+                sb.AppendLine();
+                sb.AppendLine("추출 아바타의 모든 SkinnedMeshRenderer 값(비활성 메시 및 0 포함). Unity와 Max 모두 0–100 단위입니다.");
+                sb.AppendLine();
+                sb.AppendLine("| 메시 경로 | 블렌드셰이프 | 값 |");
+                sb.AppendLine("|---|---|---:|");
+                var blendShapeRoot = originalState != null ? originalState : root;
+                foreach (var smr in blendShapeRoot.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                {
+                    if (smr.sharedMesh == null) continue;
+                    for (int i = 0; i < smr.sharedMesh.blendShapeCount; i++)
+                        sb.AppendLine($"| {GetRelativePath(smr.transform, blendShapeRoot.transform).Replace("|", "&#124;").Replace("\n", " ").Replace("\r", " ")} | {smr.sharedMesh.GetBlendShapeName(i).Replace("|", "&#124;").Replace("\n", " ").Replace("\r", " ")} | {smr.GetBlendShapeWeight(i).ToString("R", System.Globalization.CultureInfo.InvariantCulture)} |");
+                }
+                sb.AppendLine();
+                sb.AppendLine("기계 판독 TSV: URI 이스케이프된 오브젝트명 / 계층 경로 / 블렌드셰이프명 / 값. 이름으로 매칭하며 인덱스로 대체하지 않습니다.");
+                sb.AppendLine();
+                sb.AppendLine("```blendshape-weights-v1");
+                // Read the pre-bake snapshot: export may zero weights or omit weight migration.
+                foreach (var smr in blendShapeRoot.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                {
+                    if (smr.sharedMesh == null) continue;
+                    for (int i = 0; i < smr.sharedMesh.blendShapeCount; i++)
+                    {
+                        sb.AppendLine(string.Join("\t", new[] {
+                            System.Uri.EscapeDataString(smr.name),
+                            System.Uri.EscapeDataString(GetRelativePath(smr.transform, blendShapeRoot.transform)),
+                            System.Uri.EscapeDataString(smr.sharedMesh.GetBlendShapeName(i)),
+                            smr.GetBlendShapeWeight(i).ToString("R", System.Globalization.CultureInfo.InvariantCulture)
+                        }));
+                    }
+                }
                 sb.AppendLine("```");
 
                 string fullPath = ProjectRelativeToAbsolute(assetPath);
