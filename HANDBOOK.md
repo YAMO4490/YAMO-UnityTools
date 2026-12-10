@@ -9,11 +9,15 @@
 | 항목 | 내용 |
 |---|---|
 | 이름 | `com.yamo.unitytools` |
-| 버전 | 0.10.12 (추출 아바타 블렌드셰이프 명세) |
+| 버전 | 0.10.13 (NiloToon 빈 텍스처·백색 기능 정리) |
 | 대상 | Unity 2021.3 이상. Runtime 부분은 빌드에 포함, Editor 부분은 에디터 전용 |
 | 어셈블리 | 4개 — Runtime / Editor (코어) / Physics.Editor / Biped.Editor |
 | 메뉴 루트 | `Tools/YAMO/...` |
 | 단축키 | `6` 단독 (커스터마이즈 가능, Edit ▸ Shortcuts) — Master Hub 토글 |
+
+### 0.10.13: NiloToon 빈 텍스처·백색 기능 정리
+
+Material And Texture Tool 상단의 **선택한 아바타 · NiloToon 빈 텍스처 + 백색 기능 끄기**는 현재 선택한 루트의 Renderer(비활성 자식 포함)가 공유하는 NiloToon Character 머테리얼을 중복 없이 검사한다. 명시적으로 매핑된 기능의 텍스처가 모두 비어 있고 연결 색상의 RGB가 (1,1,1)일 때만 토글과 키워드를 끈다. Alpha는 판정에서 제외한다. 색상이 다르거나 색상 프로퍼티가 없는 기능은 유지한다. 검사 대상은 Base Map Stacking 1~10, MatCap 1/2·Color Replace·Additive, Emission, Specular, Generic RimLight 3D, Outline Tint, Shadow/Outline Color Override다. 변경 내역을 표시하며 한 번의 Undo로 되돌릴 수 있다. 공유 머테리얼을 사용하므로 같은 머테리얼을 참조하는 다른 오브젝트에도 반영된다. 자동 실행·일괄 변환·Smoothness 초기화는 하지 않는다.
 
 ### 0.10.12: 블렌드셰이프 인계 명세
 

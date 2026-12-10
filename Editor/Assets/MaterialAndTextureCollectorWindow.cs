@@ -116,6 +116,7 @@ public class MaterialAndTextureCollectorWindow : EditorWindow
     private bool sec5Foldout = true;
     private string textureSettingsPath = "Assets";
     private string textureSettingsResult = "";
+    private string niloEmptyTextureResult = "";
 
     // =====================================================
     // 섹션 5: Convert NiloToon
@@ -155,6 +156,17 @@ public class MaterialAndTextureCollectorWindow : EditorWindow
         GUILayout.Label("\uD83C\uDF1F 머테리얼 & 텍스처 유틸리티", EditorStyles.boldLabel);
 
         scroll = EditorGUILayout.BeginScrollView(scroll);
+
+        var cleanupAvatar = Selection.activeGameObject;
+        using (new EditorGUI.DisabledScope(cleanupAvatar == null || EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling))
+            if (GUILayout.Button("선택한 아바타 · NiloToon 빈 텍스처 + 백색 기능 끄기"))
+            {
+                niloEmptyTextureResult = NiloEmptyTextureCleanup.Apply(cleanupAvatar);
+                Debug.Log(niloEmptyTextureResult, cleanupAvatar);
+            }
+        EditorGUILayout.HelpBox("선택한 아바타의 비활성 자식까지 검사합니다. 기능의 텍스처가 모두 비어 있고 연결 색상이 백색 RGB (1,1,1)인 경우만 끕니다. 색상이 없는 기능은 제외합니다. 공유 머테리얼에 적용되며 Ctrl+Z로 되돌릴 수 있습니다.", MessageType.Info);
+        if (!string.IsNullOrEmpty(niloEmptyTextureResult))
+            EditorGUILayout.HelpBox(niloEmptyTextureResult, MessageType.None);
 
 #if UNITY_6000_0_OR_NEWER
         var sceneAvatar = Selection.activeGameObject;
