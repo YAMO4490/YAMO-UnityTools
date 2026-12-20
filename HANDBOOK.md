@@ -9,11 +9,17 @@
 | 항목 | 내용 |
 |---|---|
 | 이름 | `com.yamo.unitytools` |
-| 버전 | 0.10.13 (NiloToon 빈 텍스처·백색 기능 정리) |
+| 버전 | 0.10.14 (Deferred 앞머리 및 스텐실 그룹 검사) |
 | 대상 | Unity 2021.3 이상. Runtime 부분은 빌드에 포함, Editor 부분은 에디터 전용 |
 | 어셈블리 | 4개 — Runtime / Editor (코어) / Physics.Editor / Biped.Editor |
 | 메뉴 루트 | `Tools/YAMO/...` |
 | 단축키 | `6` 단독 (커스터마이즈 가능, Edit ▸ Shortcuts) — Master Hub 토글 |
+
+### 0.10.14 — Deferred 앞머리와 스텐실 그룹 검사
+
+Material And Texture Tool의 **선택한 아바타 · Deferred 스텐실 호환 적용**은 Alpha Modify 텍스처와 강도가 설정된 반투명 앞머리를 이름 또는 정면 투명화 옵션으로 감지한다. 해당 슬롯의 작업용 복사본에서 DepthOnly / DepthNormalsOnly를 끈다. 별도 그림자 패스는 기존 깊이 설정을 사용한다. Writer 또는 Reader가 없는 그룹은 경고를 표시하고 원본을 유지한다. 연결된 그룹만 Ref 범위와 사용 가능한 그룹 수를 검사한다.
+
+적용 후 씬을 저장한다. 기존 보강 스크립트가 설치된 프로젝트는 패키지의 Tools~/NiloDeferred/Scripts와 Assets/NiloToonURP/YAMO_Custom/Scripts의 해당 파일도 함께 업데이트해야 한다.
 
 ### 0.10.13: NiloToon 빈 텍스처·백색 기능 정리
 

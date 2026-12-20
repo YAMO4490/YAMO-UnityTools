@@ -59,6 +59,7 @@ namespace Yamo.Rendering
                             System.Array.IndexOf(marker.materialSlots, i) < 0) continue;
                         var m = materials[i];
                         if (!m || !m.shader.name.Contains("NiloToon") || m.renderQueue <= 2500) continue;
+                        m = NiloToonDeferredStencilCompanion.ShadowSource(m);
                         int p = m.FindPass("DepthOnly");
                         if (p >= 0 && submeshes > 0) draws.Add(new Draw { renderer = r, material = m, submesh = Mathf.Min(i, submeshes - 1), pass = p });
                     }

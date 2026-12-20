@@ -21,7 +21,7 @@ namespace YAMO.UnityTools.Editor
         {
             public bool canApply, applied;
             public string summary, rendererAsset;
-            public int rendererCount, stencilGroups, stencilRenderers, hairDepthRenderers, extraSlots;
+            public int rendererCount, stencilGroups, stencilRenderers, hairDepthRenderers, alphaHairSlots, extraSlots;
             public string[] errors, warnings, details;
         }
 
@@ -62,7 +62,7 @@ namespace YAMO.UnityTools.Editor
         {
             scroll = EditorGUILayout.BeginScrollView(scroll);
             EditorGUILayout.LabelField("아바타 Deferred 호환", EditorStyles.boldLabel);
-            EditorGUILayout.HelpBox("아바타의 원본 스텐실·추가 머티리얼 슬롯·반투명 설정을 읽고, 현재 Deferred/Deferred+ 렌더러에 맞는 보강을 적용합니다.", MessageType.Info);
+            EditorGUILayout.HelpBox("아바타의 원본 스텐실·추가 머티리얼 슬롯·반투명 설정을 읽고, 현재 Deferred/Deferred+ 렌더러에 맞는 보강을 적용합니다. Alpha Modify 반투명 앞머리는 작업용 머티리얼에서 DepthOnly / DepthNormalsOnly를 끕니다.", MessageType.Info);
             using (new EditorGUILayout.HorizontalScope())
             {
                 EditorGUI.BeginChangeCheck();
@@ -90,6 +90,7 @@ namespace YAMO.UnityTools.Editor
                 EditorGUILayout.LabelField(report.rendererAsset ?? "확인 불가", EditorStyles.wordWrappedMiniLabel);
                 EditorGUILayout.LabelField("렌더러 / 스텐실 그룹 / 추가 슬롯", $"{report.rendererCount} / {report.stencilGroups} / {report.extraSlots}");
                 EditorGUILayout.LabelField("스텐실 보강 / 앞머리 깊이 보강", $"{report.stencilRenderers} / {report.hairDepthRenderers}");
+                EditorGUILayout.LabelField("Alpha Modify 앞머리 깊이 끔 (슬롯)", report.alphaHairSlots.ToString());
                 foreach (var s in report.errors ?? Array.Empty<string>()) EditorGUILayout.HelpBox(s, MessageType.Error);
                 foreach (var s in report.warnings ?? Array.Empty<string>()) EditorGUILayout.HelpBox(s, MessageType.Warning);
                 foreach (var s in report.details ?? Array.Empty<string>()) EditorGUILayout.LabelField(s, EditorStyles.wordWrappedMiniLabel);

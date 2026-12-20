@@ -22,7 +22,7 @@ namespace Yamo.Rendering.Editor
         {
             public bool canApply, applied;
             public string summary, rendererAsset;
-            public int rendererCount, stencilGroups, stencilRenderers, hairDepthRenderers, extraSlots;
+            public int rendererCount, stencilGroups, stencilRenderers, hairDepthRenderers, alphaHairSlots, extraSlots;
             public string[] errors = Array.Empty<string>(), warnings = Array.Empty<string>(), details = Array.Empty<string>();
         }
         sealed class Plan
@@ -30,6 +30,7 @@ namespace Yamo.Rendering.Editor
             public readonly Report report = new();
             public readonly List<string> errors = new(), warnings = new(), details = new();
             public readonly List<NiloToonDeferredStencilCompanion.Binding> bindings = new();
+            public readonly HashSet<Material> disconnected = new();
             public readonly List<Draw> draws = new();
             public readonly Dictionary<Renderer, List<NiloToonDeferredStencilCompanion.Redraw>> depthRedraws = new();
             public readonly Dictionary<Renderer, HashSet<int>> depthSlots = new();
@@ -111,11 +112,11 @@ namespace Yamo.Rendering.Editor
                     PrefabUtility.RecordPrefabInstancePropertyModifications(marker);
                     EditorUtility.SetDirty(marker);
                 }
-                ConfigureRenderer(plan);
+                if (plan.hair.Count > 0 || plan.bindings.Any(b => !b.keepQueue)) ConfigureRenderer(plan);
                 EditorSceneManager.MarkSceneDirty(root.scene);
                 Undo.CollapseUndoOperations(undo);
                 plan.report.applied = true;
-                plan.report.summary = $"호환 적용 완료: 스텐실 보강 {plan.report.stencilRenderers}개, 앞머리 깊이 보강 {plan.hair.Count}개. 씬을 저장하세요.";
+                plan.report.summary = $"호환 적용 완료: 스텐실 보강 {plan.report.stencilRenderers}개, 앞머리 깊이 보강 {plan.hair.Count}개, Alpha Modify 깊이 끔 {plan.report.alphaHairSlots}슬롯. 씬을 저장하세요.";
             }
             catch (Exception e)
             {
@@ -159,6 +160,24 @@ namespace Yamo.Rendering.Editor
             (Value(m, "_StencilComp") != 8 || Value(m, "_StencilPass") != 0);
         static bool Alpha(Material m) => Nilo(m) && m.HasProperty("_SrcBlend") && m.HasProperty("_DstBlend") &&
             Value(m, "_SrcBlend") == (int)BlendMode.SrcAlpha && Value(m, "_DstBlend") == (int)BlendMode.OneMinusSrcAlpha;
+        static bool FrontName(string name)
+        {
+            var n = new string(name.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+            return n.Contains("hairfront") || n.Contains("fronthair") || n.Contains("bangs") ||
+                   n.Contains("앞머리") || n.Contains("前髪");
+        }
+
+        static bool AlphaHair(Renderer renderer, Material m)
+        {
+            return Alpha(m) && m.HasProperty(NiloToonDeferredStencilCompanion.DepthToggle) &&
+                m.HasProperty("_UseAlphaOverrideTex") && m.GetFloat("_UseAlphaOverrideTex") > 0 &&
+                m.HasProperty("_AlphaOverrideTex") && m.GetTexture("_AlphaOverrideTex") &&
+                m.HasProperty("_AlphaOverrideStrength") && m.GetFloat("_AlphaOverrideStrength") > 0 &&
+                (!m.HasProperty("_ForceFinalOutputAlphaEqualsOne") || m.GetFloat("_ForceFinalOutputAlphaEqualsOne") == 0) &&
+                (FrontName(renderer.name) || FrontName(m.name) || FrontName(m.GetTexture("_AlphaOverrideTex").name) ||
+                 (m.HasProperty(FrontHair) && m.GetFloat(FrontHair) > 0));
+        }
+
         static Mesh MeshOf(Renderer r) => r is SkinnedMeshRenderer s ? s.sharedMesh : r.GetComponent<MeshFilter>()?.sharedMesh;
         static string PathOf(Transform t, Transform root) => t == root ? root.name : root.name + "/" + AnimationUtility.CalculateTransformPath(t, root);
 
@@ -205,7 +224,6 @@ namespace Yamo.Rendering.Editor
                     p.errors.Add($"{path}: 기존 보강 이후 슬롯 수가 바뀌어 원본 참조를 안전하게 확인할 수 없습니다.");
                 p.sources[r] = materials;
                 p.report.extraSlots += Mathf.Max(0, materials.Length - mesh.subMeshCount);
-                bool stencilRenderer = false;
                 var draws = materials.Select((m, i) => new Draw { renderer=r, mesh=mesh, material=m, slot=i, submesh=Mathf.Min(i, mesh.subMeshCount-1) })
                     .Concat(redraws.Select(d => new Draw { renderer=r, mesh=mesh, material=d.source, redraw=d, slot=-1, submesh=d.Entry.subMeshIndex }));
                 foreach (var draw in draws)
@@ -215,10 +233,8 @@ namespace Yamo.Rendering.Editor
                     if (draw.submesh < 0 || draw.submesh >= mesh.subMeshCount) p.errors.Add(path + ": Redrawer 서브메시 범위 오류");
                     p.draws.Add(draw);
                     if (!Stencil(m)) continue;
-                    stencilRenderer = true;
                     int reference = Value(m, "_StencilRef"), comp = Value(m, "_StencilComp"), pass = Value(m, "_StencilPass");
                     string where = $"{path} [{i}] {m.name}";
-                    if (reference < 1 || reference > 127) p.errors.Add(where + ": 지원하는 스텐실 Ref 범위는 1~127입니다.");
                     if (!groups.TryGetValue(reference, out var g)) groups[reference] = g = new Group();
                     string role;
                     if (comp == 8 && pass == 2) { g.writer = true; role = "Writer"; }
@@ -232,11 +248,31 @@ namespace Yamo.Rendering.Editor
                     else { role = "미지원 조합"; p.errors.Add(where + ": Always/Replace 작성자와 비교 연산/Keep 읽기 구성을 지원합니다."); }
                     p.details.Add($"{where}: {role}, Ref {reference}, Queue {m.renderQueue}" + (i >= mesh.subMeshCount ? " (추가 슬롯)" : ""));
                 }
-                if (stencilRenderer)
+            }
+            // Resolve the whole avatar before scheduling slots, redraws or depth passes.
+            foreach (var pair in groups)
+            {
+                if (pair.Value.writer && pair.Value.reader)
                 {
-                    p.report.stencilRenderers++;
-                    AddBinding(p, r, materials);
+                    // Only connected groups are remapped. Ref 0 readers can test untouched stencil pixels.
+                    if (pair.Key < 1 || pair.Key > 127)
+                        p.errors.Add($"Ref {pair.Key}: 보강할 스텐실 그룹의 지원 범위는 1~127입니다.");
+                    p.report.stencilGroups++;
+                    continue;
                 }
+                string missing = pair.Value.writer ? "Reader" : "Writer";
+                p.warnings.Add($"Ref {pair.Key}: {missing}가 없어 이 그룹은 원본 상태로 유지합니다.");
+            }
+            foreach (var d in p.draws.Where(d => Stencil(d.material)))
+            {
+                var g = groups[Value(d.material, "_StencilRef")];
+                if (!g.writer || !g.reader) p.disconnected.Add(d.material);
+            }
+            p.draws.RemoveAll(d => p.disconnected.Contains(d.material));
+            foreach (var r in p.draws.Where(d => Stencil(d.material)).Select(d => d.renderer).Distinct())
+            {
+                p.report.stencilRenderers++;
+                AddBinding(p, r, p.sources[r]);
             }
             var opaqueReaders = p.draws.Where(d => IsReader(d.material, 6)).ToArray();
             foreach (var d in p.draws)
@@ -262,26 +298,42 @@ namespace Yamo.Rendering.Editor
                 }
                 if (d.material.renderQueue <= 2500) AddBinding(p, d.renderer, p.sources[d.renderer]);
             }
-            foreach (var pair in groups)
+            // Run after legacy detection so paired stencil and custom depth bindings retain their queue rules.
+            foreach (var group in p.draws.Where(d => d.slot >= 0 && AlphaHair(d.renderer, d.material)).GroupBy(d => d.renderer))
             {
-                if (!pair.Value.writer || (!pair.Value.reader && !groups.Values.Any(g => g.reader)))
-                    p.errors.Add($"Ref {pair.Key}: 선택한 아바타 안에서 스텐실 관계를 완성할 수 없습니다.");
-                else if (!pair.Value.reader)
-                    p.warnings.Add($"Ref {pair.Key}: 다른 값으로 영역을 덮어쓰는 원본 Writer와 순서를 함께 보존합니다.");
+                var r = group.Key;
+                var slots = new List<int>();
+                foreach (var d in group)
+                {
+                    bool off = d.material.GetFloat(NiloToonDeferredStencilCompanion.DepthToggle) == 0;
+                    p.details.Add($"{PathOf(r.transform, root.transform)} [{d.slot}] {d.material.name}: Alpha Modify · DepthOnly / DepthNormalsOnly " +
+                        (off ? "이미 꺼짐" : "끄기"));
+                    if (!off) slots.Add(d.slot);
+                }
+                if (slots.Count == 0) continue;
+                var binding = p.bindings.FirstOrDefault(b => b.renderer == r);
+                if (binding == null)
+                {
+                    if (p.sources[r].Any(m => m && !EditorUtility.IsPersistent(m)))
+                        p.errors.Add(r.name + ": 원본 머티리얼 참조를 확인할 수 없습니다.");
+                    binding = new NiloToonDeferredStencilCompanion.Binding { renderer = r, sources = p.sources[r], keepQueue = true };
+                    p.bindings.Add(binding);
+                }
+                binding.alphaHairSlots = slots.ToArray();
+                p.report.alphaHairSlots += slots.Count;
             }
-            p.report.stencilGroups = groups.Count;
             int available = NiloToonDeferredStencilCompanion.AvailableStencilGroupCount + (p.existing ? p.existing.StencilGroupCount : 0);
-            if (groups.Count > available) p.errors.Add($"사용 가능한 스텐실 그룹은 {available}개이며 대상은 {groups.Count}개입니다. 다른 활성 보강 아바타를 포함해 총 7그룹까지 지원합니다.");
-            var sources = p.bindings.SelectMany(b => b.AllSources).Where(m => m).Distinct().ToArray();
+            if (p.report.stencilGroups > available) p.errors.Add($"사용 가능한 스텐실 그룹은 {available}개이며 대상은 {p.report.stencilGroups}개입니다. 다른 활성 보강 아바타를 포함해 총 7그룹까지 지원합니다.");
+            var sources = p.bindings.Where(b => !b.keepQueue).SelectMany(b => b.AllSources).Where(m => m).Distinct().ToArray();
             if (sources.Length > 0)
             {
                 int first = p.existing ? new SerializedObject(p.existing).FindProperty("firstQueue").intValue : 2501;
                 int offset = Mathf.Max(0, first - sources.Min(m => m.renderQueue));
                 if (sources.Max(m => m.renderQueue) + offset > 5000) p.errors.Add("상대 Queue 순서를 유지하면 최대 Queue 5000을 초과합니다.");
             }
-            if (p.bindings.Count > 0 || p.hair.Count > 0)
+            if (p.bindings.Any(b => !b.keepQueue) || p.hair.Count > 0)
             {
-                foreach (var m in p.bindings.SelectMany(b => b.AllSources).Concat(p.hair.SelectMany(r => p.sources[r])).Where(Nilo).Distinct())
+                foreach (var m in p.bindings.Where(b => !b.keepQueue).SelectMany(b => b.AllSources).Concat(p.hair.SelectMany(r => p.sources[r])).Where(m => !p.disconnected.Contains(m)).Where(Nilo).Distinct())
                     if (m.FindPass("NiloToonPrepassBuffer") < 0 || (p.hair.Count > 0 && m.FindPass("DepthOnly") < 0))
                         p.errors.Add(m.name + ": 현재 보강에 필요한 공식 Nilo 마스크/깊이 패스가 없습니다.");
                 if (!AssetDatabase.LoadAssetAtPath<Shader>(CopyMaskPath)) p.errors.Add("YAMO 캐릭터 마스크 복사 셰이더가 없습니다.");
@@ -295,8 +347,12 @@ namespace Yamo.Rendering.Editor
         {
             if (p.bindings.Any(b => b.renderer == r)) return;
             if (materials.Any(m => m && !Nilo(m))) p.errors.Add(r.name + ": 스텐실 보강 렌더러에 다른 셰이더가 섞여 있습니다.");
-            if (materials.Concat(p.redraws[r].Select(d => d.source)).Any(m => m && !EditorUtility.IsPersistent(m))) p.errors.Add(r.name + ": 저장된 원본 머티리얼을 확인할 수 없습니다. 임시 머티리얼을 원본으로 등록하지 않습니다.");
-            p.bindings.Add(new NiloToonDeferredStencilCompanion.Binding { renderer = r, sources = materials, redraws = p.redraws[r] });
+            if (materials.Concat(p.redraws[r].Where(d => !p.disconnected.Contains(d.source)).Select(d => d.source)).Any(m => m && !EditorUtility.IsPersistent(m))) p.errors.Add(r.name + ": 저장된 원본 머티리얼을 확인할 수 없습니다. 임시 머티리얼을 원본으로 등록하지 않습니다.");
+            p.bindings.Add(new NiloToonDeferredStencilCompanion.Binding {
+                renderer = r, sources = materials,
+                excludedSlots = Enumerable.Range(0, materials.Length).Where(i => p.disconnected.Contains(materials[i])).ToArray(),
+                redraws = p.redraws[r].Where(d => !p.disconnected.Contains(d.source)).ToArray()
+            });
         }
 
         static Plan Finish(Plan p)
@@ -307,7 +363,7 @@ namespace Yamo.Rendering.Editor
             bool needed = p.bindings.Count > 0 || p.hair.Count > 0;
             p.report.canApply = p.errors.Count == 0 && needed;
             p.report.summary = p.errors.Count > 0 ? "적용 전에 확인할 항목이 있습니다. 변경하지 않았습니다." :
-                needed ? "지원하는 원본 스텐실·앞머리 구조를 확인했습니다. 호환 적용할 수 있습니다." : "적용할 스텐실 또는 반투명 앞머리 구조가 없습니다. 변경하지 않았습니다.";
+                needed ? "지원하는 원본 스텐실·앞머리 구조를 확인했습니다. 호환 적용할 수 있습니다." : "적용 가능한 스텐실 또는 반투명 앞머리 구조가 없습니다. 변경하지 않았습니다.";
             return p;
         }
 

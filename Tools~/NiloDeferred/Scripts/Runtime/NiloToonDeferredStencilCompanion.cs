@@ -20,8 +20,13 @@ namespace Yamo.Rendering
         {
             public Renderer renderer;
             public Material[] sources;
+            // Alpha-only bindings must not participate in stencil queue remapping.
+            public bool keepQueue;
+            public int[] alphaHairSlots = Array.Empty<int>();
             public Redraw[] redraws = Array.Empty<Redraw>();
-            public IEnumerable<Material> AllSources => sources.Concat((redraws ?? Array.Empty<Redraw>()).Select(d => d.source));
+            public int[] excludedSlots = Array.Empty<int>();
+            public bool Excluded(int slot) => excludedSlots != null && Array.IndexOf(excludedSlots, slot) >= 0;
+            public IEnumerable<Material> AllSources => sources.Where((m, i) => !Excluded(i)).Concat((redraws ?? Array.Empty<Redraw>()).Select(d => d.source));
         }
 
         [Serializable]
@@ -45,7 +50,17 @@ namespace Yamo.Rendering
         // Opt-in list for auxiliary renderer passes; no scene/project-wide search.
         internal static readonly HashSet<NiloToonDeferredStencilCompanion> Active = new();
         public IReadOnlyList<Binding> Bindings => bindings;
-        public int WorkingMaterialCount => copies.Count;
+        public const string DepthToggle = "_AllowRenderDepthOnlyOrDepthNormalsPass";
+        [NonSerialized] private readonly Dictionary<Material, Material> hairCopies = new();
+
+        // The dedicated hair-shadow draw still needs the original DepthOnly pass.
+        internal static Material ShadowSource(Material visible)
+        {
+            foreach (var adapter in Active)
+                if (adapter.hairCopies.TryGetValue(visible, out var source)) return source;
+            return visible;
+        }
+        public int WorkingMaterialCount => copies.Count + hairCopies.Count;
         public int StencilGroupCount => leases.Count;
         public static int AvailableStencilGroupCount => 7 - UsedReferences.Count;
 
@@ -64,6 +79,9 @@ namespace Yamo.Rendering
             var next = sourceBindings.Select(b => new Binding
             {
                 renderer = b.renderer,
+                keepQueue = b.keepQueue,
+                excludedSlots = b.excludedSlots?.ToArray(),
+                alphaHairSlots = b.alphaHairSlots?.ToArray(),
                 redraws = b.redraws,
                 sources = b.sources == null ? null : (Material[])b.sources.Clone()
             }).ToList();
@@ -106,9 +124,8 @@ namespace Yamo.Rendering
         {
             Restore();
             if (!isActiveAndEnabled || bindings.Count == 0) return;
-            var sources = bindings.Where(b => b.renderer && b.sources != null)
+            var sources = bindings.Where(b => !b.keepQueue && b.renderer && b.sources != null)
                 .SelectMany(b => b.AllSources).Where(m => m).Distinct().ToArray();
-            if (sources.Length == 0) return;
             if (sources.Any(m => !IsNilo(m)))
             {
                 Debug.LogError("NiloToon stencil adapter: mixed/unsupported shader in a selected renderer. No changes applied.", this);
@@ -118,9 +135,9 @@ namespace Yamo.Rendering
             // URP deferred owns bits 4-7. Exclude motion-vector bit 0 too.
             // Lease even values globally across enabled companion components.
             var free = Enumerable.Range(1, 7).Select(i => i * 2).Where(i => !UsedReferences.Contains(i)).ToArray();
-            int minimum = sources.Min(m => m.renderQueue);
+            int minimum = sources.Length == 0 ? firstQueue : sources.Min(m => m.renderQueue);
             int offset = Mathf.Max(0, firstQueue - minimum);
-            if (groups.Length > free.Length || sources.Max(m => m.renderQueue) + offset > 5000)
+            if (groups.Length > free.Length || (sources.Length > 0 && sources.Max(m => m.renderQueue) + offset > 5000))
             {
                 Debug.LogError("NiloToon stencil adapter: stencil group/queue capacity exceeded. Sources retained; no partial adaptation.", this);
                 return;
@@ -146,7 +163,24 @@ namespace Yamo.Rendering
                 foreach (var binding in bindings)
                     if (binding.renderer && binding.sources != null)
                     {
-                        binding.renderer.sharedMaterials = binding.sources.Select(m => m ? copies[m] : null).ToArray();
+                        var assigned = binding.renderer.sharedMaterials;
+                        if (!binding.keepQueue)
+                            for (int i = 0; i < assigned.Length && i < binding.sources.Length; i++)
+                                if (!binding.Excluded(i))
+                                    assigned[i] = binding.sources[i] ? copies[binding.sources[i]] : null;
+                        foreach (int slot in binding.alphaHairSlots ?? Array.Empty<int>())
+                        {
+                            if (slot < 0 || slot >= assigned.Length || slot >= binding.sources.Length) continue;
+                            var source = assigned[slot];
+                            if (!source || (binding.keepQueue && source != binding.sources[slot]) ||
+                                !source.HasProperty(DepthToggle) || source.GetFloat(DepthToggle) == 0) continue;
+                            // Isolate the slot even when another renderer shares its stencil copy.
+                            var hair = new Material(source) { hideFlags = HideFlags.DontSave, name = source.name + " [Alpha hair]" };
+                            hairCopies.Add(hair, source);
+                            hair.SetFloat(DepthToggle, 0);
+                            assigned[slot] = hair;
+                        }
+                        binding.renderer.sharedMaterials = assigned;
                         foreach (var d in binding.redraws ?? Array.Empty<Redraw>())
                             if (d.Entry != null && d.Entry.sharedMaterial == d.source)
                                 d.Entry.sharedMaterial = copies[d.source];
@@ -171,13 +205,14 @@ namespace Yamo.Rendering
                 var current = binding.renderer.sharedMaterials;
                 bool changed = false;
                 for (int i = 0; i < current.Length && i < binding.sources.Length; i++)
-                    if (binding.sources[i] && copies.TryGetValue(binding.sources[i], out var copy) && current[i] == copy)
+                    if (!binding.Excluded(i) && binding.sources[i] && ((current[i] && hairCopies.ContainsKey(current[i])) ||
+                        (!binding.keepQueue && copies.TryGetValue(binding.sources[i], out var copy) && current[i] == copy)))
                     { current[i] = binding.sources[i]; changed = true; }
                 if (changed) binding.renderer.sharedMaterials = current;
             }
-            foreach (var copy in copies.Values)
+            foreach (var copy in copies.Values.Concat(hairCopies.Keys))
                 if (copy) { if (Application.isPlaying) Destroy(copy); else DestroyImmediate(copy); }
-            copies.Clear(); references.Clear();
+            hairCopies.Clear(); copies.Clear(); references.Clear();
             foreach (int lease in leases) UsedReferences.Remove(lease);
             leases.Clear();
         }
